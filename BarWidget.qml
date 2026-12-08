@@ -3,6 +3,7 @@ import Quickshell
 import Quickshell.Io
 import Quickshell.Wayland
 import qs.Commons
+import qs.Commons as Commons
 import qs.Ui
 
 BarWidget {
@@ -429,7 +430,7 @@ BarWidget {
       anchors.centerIn: parent
       spacing: Style.space(4)
 
-      readonly property color tint: dropZone.containsDrag ? Color.accent
+      readonly property color tint: dropZone.containsDrag ? Commons.Color.accent
         : root.pairRequests.length || root.low ? root.bar.urgent : button.foreground
 
       OpticalGlyph {
@@ -601,7 +602,7 @@ BarWidget {
               width: root.hasLevel ? parent.width * Math.max(0, Math.min(100, root.phone.battery)) / 100 : 0
               height: parent.height
               radius: parent.radius
-              color: root.low ? root.bar.urgent : Color.accent
+              color: root.low ? root.bar.urgent : Commons.Color.accent
             }
           }
         }
@@ -906,7 +907,7 @@ BarWidget {
                   visible: !!note.modelData.replyId
                   iconText: root.glyphs.reply
                   tooltipText: "Reply"
-                  foreground: note.replying ? Color.accent : root.bar.foreground
+                  foreground: note.replying ? Commons.Color.accent : root.bar.foreground
                   fontFamily: root.bar.fontFamily
                   onClicked: root.startReply(note.modelData.id)
                 }
@@ -929,7 +930,7 @@ BarWidget {
               radius: Style.space(6)
               color: Qt.rgba(root.bar.foreground.r, root.bar.foreground.g, root.bar.foreground.b, 0.06)
               border.width: 1
-              border.color: Color.accent
+              border.color: Commons.Color.accent
 
               TextInput {
                 id: replyInput
@@ -939,7 +940,7 @@ BarWidget {
                 anchors.leftMargin: Style.space(8)
                 anchors.rightMargin: Style.space(8)
                 color: root.bar.foreground
-                selectionColor: Color.accent
+                selectionColor: Commons.Color.accent
                 font.family: root.bar.fontFamily
                 font.pixelSize: Style.font.bodySmall
                 clip: true
