@@ -44,6 +44,7 @@ TICK = 10             # seconds between rounds
 PROBE_EVERY = 30      # seconds between presence checks
 AWAY_CONFIRM = 2      # away readings in a row before acting on them
 WIFI_CHECK_EVERY = 60
+QUICK_TRIES = 3       # ADB tries a minute apart once the phone is online; then every phone.RECONNECT_EVERY
 USB_SWITCH_EVERY = 600
 PHOTOS_EVERY = 30 * 60
 
@@ -203,6 +204,7 @@ class Daemon:
         self.adb_closed = False   # switched off on someone else's Wi-Fi
         self.last_wifi_check = 0
         self.last_remote_connect = 0
+        self.remote_tries = 0     # unanswered since the phone came online
         self.last_usb_switch = 0
         self.focus = None         # (phone, PC) Do Not Disturb as last seen
         self.photos_due = False
@@ -217,6 +219,9 @@ class Daemon:
     def phone_ip(self):
         ips = sorted(phone.tailnet_phones())
         return ips[0] if ips else None
+
+    def phone_online(self, ip):
+        return phone.tailnet_phones().get(ip, {}).get("online", False)
 
     def check_presence(self):
         ip = self.phone_ip()
@@ -308,10 +313,18 @@ class Daemon:
             if other != serial and ":" in other:
                 phone.adb("disconnect", other)
         if (serial, "device") in devices:
+            self.remote_tries = 0
             return serial
-        if time.time() - self.last_remote_connect < WIFI_CHECK_EVERY:
+        # Nothing to reach while the phone is offline. Once it's back, try at
+        # once: on someone else's Wi-Fi its ADB has to be closed soon.
+        if not self.phone_online(ip):
+            self.last_remote_connect = self.remote_tries = 0
+            return None
+        wait = WIFI_CHECK_EVERY if self.remote_tries < QUICK_TRIES else phone.RECONNECT_EVERY
+        if time.time() - self.last_remote_connect < wait:
             return None
         self.last_remote_connect = time.time()
+        self.remote_tries += 1
         r = phone.adb("connect", serial)
         return serial if r and "connected to" in r.stdout else None
 

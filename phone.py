@@ -110,7 +110,7 @@ os.environ.setdefault("ADB_SERVER_SOCKET",
 NUDGE_STAMP = os.path.join(RUNTIME, "omarchy-phone-nudge")
 NUDGE_EVERY = 60
 RECONNECT_STAMP = os.path.join(RUNTIME, "omarchy-phone-adb-retry")
-RECONNECT_EVERY = 30
+RECONNECT_EVERY = 5 * 60
 PRESENCE_FILE = os.path.join(RUNTIME, "omarchy-phone-presence.json")  # written by an optional presence daemon
 STATE_DIR = os.path.join(os.environ.get("XDG_STATE_HOME", os.path.expanduser("~/.local/state")), "omarchy-phone")
 
@@ -702,27 +702,35 @@ def phone_addresses():
     return addrs
 
 
+def adb_addresses(eager):
+    """Where the phone may be listening for ADB right now. Not eager: without
+    the tailnet address of a phone Tailscale knows is offline."""
+    # Android 11+: a phone paired for Wireless debugging normally
+    # auto-connects over mDNS; connect explicitly in case that's off.
+    r = adb("mdns", "services")
+    rows = [line.split() for line in r.stdout.splitlines()] if r else []
+    found = [p[2] for p in rows if len(p) >= 3 and p[1].startswith("_adb-tls-connect.")]
+    # Android 10 and older: after `wifi-adb` (adb tcpip) the phone keeps
+    # listening on 5555 until it reboots, at the address KDE Connect sees,
+    # and at its tailnet address wherever it is.
+    tailnet = sorted(ip for ip, p in tailnet_phones().items() if eager or p["online"])
+    return found + [f"{addr}:5555" for addr in phone_addresses() + tailnet]
+
+
 def adb_target(eager=True):
     """(serial, state) of the phone, preferring a ready wireless link. Not
-    eager: reconnect attempts happen at most every RECONNECT_EVERY seconds."""
+    eager: only tries when the phone looks reachable, and at most every
+    RECONNECT_EVERY seconds. adb's server keeps knocking for about two minutes
+    after each unanswered `adb connect`, so frequent tries pile up."""
     devices = adb_devices()
-    if not devices and (eager or due(RECONNECT_STAMP, RECONNECT_EVERY)):
-        # Android 11+: a phone paired for Wireless debugging normally
-        # auto-connects over mDNS; connect explicitly in case that's off.
-        r = adb("mdns", "services")
-        for line in r.stdout.splitlines() if r else []:
-            parts = line.split()
-            if len(parts) >= 3 and parts[1].startswith("_adb-tls-connect."):
-                adb("connect", parts[2])
-        # Android 10 and older: after `wifi-adb` (adb tcpip) the phone keeps
-        # listening on 5555 until it reboots, at the address KDE Connect sees,
-        # and at its tailnet address wherever it is.
-        if not adb_devices():
-            for addr in phone_addresses() + sorted(tailnet_phones()):
-                r = adb("connect", f"{addr}:5555")
+    if not devices:
+        addrs = adb_addresses(eager)
+        if addrs and (eager or due(RECONNECT_STAMP, RECONNECT_EVERY)):
+            for addr in addrs:
+                r = adb("connect", addr)
                 if r and "connected to" in r.stdout:
                     break
-        devices = adb_devices()
+            devices = adb_devices()
     if not devices:
         return None, None
 
